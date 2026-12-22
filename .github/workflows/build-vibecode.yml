@@ -1,0 +1,48 @@
+name: Build Vibecode desktop (Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust 1.99.1
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+
+      - name: Build native desktop (release-quick)
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          $env:OPENCODE_RUNE_VERSION = "dev"
+          $env:OPENCODE_RUNE_BUILD_CHANNEL = "dev"
+          cargo build -p opencode-desktop --profile release-quick --no-default-features --features knobs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path ../../artifacts | Out-Null
+          Copy-Item 'target/release-quick/opencode-desktop.exe' '../../artifacts/Vibecode.exe' -Force
+
+      - name: Upload Vibecode.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vibecode-Windows-x64
+          path: artifacts/Vibecode.exe
+          if-no-files-found: error
